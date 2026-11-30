@@ -1,7 +1,8 @@
-"""Sintetiza una pista lo-fi propia (~75 bpm, sin voz, sin material con derechos).
+"""Sintetiza una pista lo-fi navideña propia (~75 bpm, sin voz, sin villancicos ni material con derechos).
 
-Las colas de cada nota dan la vuelta al final del buffer, así que la unión del loop
-queda fundida sola, sin corte. El loop dura ~8 minutos para que no se note la repetición.
+Acordes cálidos en tono mayor, campanitas tipo glockenspiel y cascabeles tenues. Las colas de
+cada nota dan la vuelta al final del buffer, así que la unión del loop queda fundida sola, sin
+corte. El loop dura ~8 minutos y la melodía es aleatoria, para que no se note la repetición.
 """
 import argparse
 import wave
@@ -15,16 +16,16 @@ BEAT = 60 / BPM
 COMPASES = 150
 SEMILLA = 2026
 
-# Séptimas y novenas en La menor / Do mayor, como (raíz MIDI, intervalos)
+# Séptimas y novenas en Do mayor, como (raíz MIDI, intervalos)
 MAJ7, MIN7, DOM7, MIN9, MAJ9 = (0, 4, 7, 11), (0, 3, 7, 10), (0, 4, 7, 10), (0, 3, 7, 10, 14), (0, 4, 7, 11, 14)
 SECCIONES = [
+    [(48, MAJ9), (57, MIN7), (53, MAJ7), (55, DOM7)],
+    [(53, MAJ9), (52, MIN7), (50, MIN9), (55, DOM7)],
+    [(48, MAJ7), (52, MIN7), (53, MAJ9), (55, DOM7)],
     [(57, MIN9), (53, MAJ7), (48, MAJ9), (55, DOM7)],
-    [(53, MAJ9), (52, MIN7), (50, MIN9), (48, MAJ7)],
-    [(50, MIN7), (55, DOM7), (48, MAJ9), (57, MIN7)],
-    [(57, MIN7), (50, MIN9), (53, MAJ7), (52, MIN7)],
-    [(48, MAJ7), (57, MIN9), (50, MIN7), (55, DOM7)],
+    [(50, MIN9), (55, DOM7), (48, MAJ7), (57, MIN7)],
 ]
-PENTATONICA = [69, 72, 74, 76, 79, 81, 84]
+PENTATONICA = [72, 74, 76, 79, 81, 84, 86, 88]
 ATAQUES = [(0, 2.5), (0, 1.5, 3), (.5, 2.5), (0, 2.75)]
 
 
@@ -45,6 +46,22 @@ def piano(midi, duracion):
     tono = (np.sin(2 * np.pi * f * t) + .28 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 3.5)
             + .09 * np.sin(2 * np.pi * 3.01 * f * t) * np.exp(-t * 6))
     return tono * np.exp(-t * 1.25) * np.minimum(t / .012, 1) * np.minimum((duracion - t) / .25, 1)
+
+
+def campanita(midi, duracion):
+    """Glockenspiel: parciales inarmónicos de una barra metálica que se apagan rápido."""
+    t = np.arange(int(duracion * SR)) / SR
+    f = hz(midi)
+    tono = (np.sin(2 * np.pi * f * t) + .45 * np.sin(2 * np.pi * 2.76 * f * t) * np.exp(-t * 7)
+            + .2 * np.sin(2 * np.pi * 5.4 * f * t) * np.exp(-t * 13))
+    return tono * np.exp(-t * 2.1) * np.minimum(t / .003, 1) * np.minimum((duracion - t) / .2, 1)
+
+
+def cascabeles(azar):
+    """Sacudida corta de cascabeles: ruido agudo con un temblor de amplitud."""
+    t = np.arange(int(.16 * SR)) / SR
+    ruido = filtrado(azar.standard_normal(len(t)), "bandpass", (5500, 11000))
+    return ruido * np.exp(-t * 26) * (.6 + .4 * np.sin(2 * np.pi * 38 * t))
 
 
 def colchon(midi, duracion):
@@ -97,17 +114,24 @@ def poner_melodia(armonia, azar, inicio):
     for _ in range(int(azar.integers(2, 5))):
         if paso >= 3.75:
             break
-        tono = piano(int(azar.choice(PENTATONICA)), 1.8)
-        sumar(armonia, tono, inicio + paso * BEAT, .075, .62)
-        sumar(armonia, tono, inicio + (paso + .75) * BEAT, .022, .25)  # eco
+        tono = campanita(int(azar.choice(PENTATONICA)), 1.8)
+        sumar(armonia, tono, inicio + paso * BEAT, .05, .62)
+        sumar(armonia, tono, inicio + (paso + .75) * BEAT, .016, .25)  # eco
         paso += float(azar.choice([.5, 1, 1.5]))
 
 
-def poner_bateria(ritmo, azar, inicio, golpe_bombo, aro, plato):
+def poner_destello(armonia, inicio):
+    """Arpegio de campanitas que baja, para marcar el comienzo de algunas secciones."""
+    for k, midi in enumerate((88, 84, 81, 79, 76)):
+        sumar(armonia, campanita(midi, 1.6), inicio + k * .13, .03, .3 + .1 * k)
+
+
+def poner_bateria(ritmo, azar, inicio, golpe_bombo, aro, plato, cascabel):
     for golpe in (0, 2.5, 2.75) if azar.random() < .35 else (0, 2.5):
         sumar(ritmo, golpe_bombo, inicio + golpe * BEAT, .24)
     for golpe in (1, 3):
         sumar(ritmo, aro, inicio + golpe * BEAT + .012, .05, .45)
+        sumar(ritmo, cascabel, inicio + golpe * BEAT + .02, .018, .7)
     for octavo in range(8):
         vaiven = .055 if octavo % 2 else 0  # swing
         fuerza = .021 if octavo % 2 else .032
@@ -124,22 +148,25 @@ def componer(azar):
     t_aro = np.arange(int(.12 * SR)) / SR
     plato = filtrado(azar.standard_normal(len(t_plato)), "highpass", 7000) * np.exp(-t_plato * 90)
     aro = filtrado(azar.standard_normal(len(t_aro)), "bandpass", (900, 3200)) * np.exp(-t_aro * 38)
+    cascabel = cascabeles(azar)
 
     compas = 0
     seccion = None
     while compas < COMPASES:
         seccion = int(azar.choice([s for s in range(len(SECCIONES)) if s != seccion]))
         con_bateria = azar.random() > .18  # algunos pasajes respiran sin batería
+        if azar.random() < .45:
+            poner_destello(armonia, compas * 4 * BEAT)
         for raiz, intervalos in SECCIONES[seccion] * int(azar.choice([1, 2])):
             if compas >= COMPASES:
                 break
             inicio = compas * 4 * BEAT
             poner_acorde(armonia, azar, inicio, raiz, intervalos)
             poner_bajo(armonia, azar, inicio, raiz)
-            if azar.random() < .42:
+            if azar.random() < .45:
                 poner_melodia(armonia, azar, inicio)
             if con_bateria:
-                poner_bateria(ritmo, azar, inicio, golpe_bombo, aro, plato)
+                poner_bateria(ritmo, azar, inicio, golpe_bombo, aro, plato, cascabel)
             compas += 1
     return armonia, ritmo
 
@@ -150,7 +177,7 @@ def circular(canal, sos):
 
 
 def masterizar(armonia, ritmo, azar):
-    corte = signal.butter(2, 5200, "lowpass", fs=SR, output="sos")
+    corte = signal.butter(2, 6800, "lowpass", fs=SR, output="sos")  # deja pasar el brillo de las campanitas
     grave = signal.butter(1, 42, "highpass", fs=SR, output="sos")
     mezcla = np.column_stack([circular(armonia[:, 0], corte), circular(armonia[:, 1], corte)]) + ritmo
     izquierda, derecha = mezcla[:, 0].copy(), mezcla[:, 1].copy()

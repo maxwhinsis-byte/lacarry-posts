@@ -1,10 +1,17 @@
 {
-  "nombre": "lacarry-ofertas-noviembre-2026-normal",
-  "pdfs": ["ofertas/2026-11/cenefas-noviembre-2026.pdf"],
-  "mes": "NOVIEMBRE",
-  "vigencia": "Ofertas válidas del 1/11 al 30/11/2026",
+  "nombre": "ofertas_diciembre_normal",
+  "pdfs": ["ofertas/2026-12/cenefas-diciembre-2026.pdf"],
+  "dpi": 150,
+  "tarjetas_por_pagina": 1,
+  "bienvenida": ["¡Bienvenidos a las", "ofertas de"],
+  "mes": "DICIEMBRE",
+  "subtitulo": "Felices Fiestas · Navidad y Año Nuevo",
+  "saludo": ["¡Feliz Navidad y", "próspero Año Nuevo 2027!"],
+  "vigencia": "Ofertas válidas del 1/12 al 31/12/2026",
   "aclaracion": "o hasta agotar stock",
   "agradecimiento": "¡Gracias por elegirnos!",
+  "frases_corte": ["Felices Fiestas", "Navidad en Lacarry Market", "Brindemos por un 2027 genial"],
   "minicorte_cada": 20,
-  "ofertas_por_tramo": 20
+  "ofertas_por_tramo": 20,
+  "prueba": {"comun": 1, "mucho-texto": 113, "tres-digitos": 117}
 }

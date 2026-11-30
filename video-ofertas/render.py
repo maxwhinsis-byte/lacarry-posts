@@ -1,4 +1,4 @@
-"""Arma el video de ofertas de las pantallas del súper.
+"""Arma el video de ofertas de las pantallas del súper, con la temática de Navidad y Año Nuevo.
 
 Dibuja cada fotograma a 1280×720 con PIL, lo codifica por tramos y une todo con el concat
 demuxer. La versión del video sale de config/*.json (fuentes, textos, cada cuánto va el mini-corte).
@@ -24,7 +24,7 @@ FPS = 30
 CUADROS_PORTADA = 6 * FPS
 CUADROS_OFERTA = 5 * FPS
 CUADROS_CORTE = 2 * FPS
-CUADROS_CIERRE = 5 * FPS
+CUADROS_CIERRE = 6 * FPS
 ENTRADA = 12  # 0,4 s
 SALIDA = 11
 
@@ -37,15 +37,17 @@ RECURSOS = AQUI / "recursos"
 FUENTE_FUERTE = RECURSOS / "BarlowCondensed-ExtraBold.ttf"
 FUENTE_MEDIA = RECURSOS / "BarlowCondensed-SemiBold.ttf"
 
-AZUL = (18, 58, 128)
-AZUL_OSCURO = (11, 38, 92)
-VERDE = (120, 190, 40)
-TURQUESA = (10, 104, 112)
-DORADO = (240, 180, 40)
-ROJO = (226, 22, 30)
-BLANCO = (255, 255, 255)
-BEIGE = (246, 232, 208)
-COLORES_CONFETI = [DORADO, (250, 208, 90), VERDE, (30, 136, 216), ROJO, BEIGE]
+NOCHE = (5, 15, 42)
+NOCHE_CLARA = (16, 42, 100)
+AZUL_FRIO = (30, 74, 156)
+AZUL_HONDO = (10, 62, 104)
+DORADO = (240, 186, 64)
+DORADO_CLARO = (255, 238, 172)
+DORADO_OSCURO = (170, 104, 18)
+ROJO = (206, 34, 46)
+VERDE = (26, 128, 66)
+BLANCO_CALIDO = (255, 247, 230)
+COLORES_LUCES = [(255, 196, 70), (234, 48, 56), (70, 200, 100), (255, 244, 214), (80, 156, 255)]
 
 COMPARTE_ENCODE = [
     "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level", "4.0",
@@ -91,27 +93,66 @@ def pegar(lienzo, capa, cx, cy, escala=1.0, alfa=1.0):
     lienzo.paste(capa, (round(cx - capa.width / 2), round(cy - capa.height / 2)), capa)
 
 
-def texto(contenido, ruta_fuente, tam, color, sombra=None, borde=0, color_borde=BLANCO):
+def texto(contenido, ruta_fuente, tam, color, sombra=(0, 0, 0, 150)):
     fuente = ImageFont.truetype(str(ruta_fuente), tam)
-    margen = 24 + borde
-    caja = fuente.getbbox(contenido, stroke_width=borde)
+    margen = 24
+    caja = fuente.getbbox(contenido)
     capa = Image.new("RGBA", (caja[2] - caja[0] + margen * 2, caja[3] - caja[1] + margen * 2), (0, 0, 0, 0))
     posicion = (margen - caja[0], margen - caja[1])
     if sombra:
         base = Image.new("L", capa.size, 0)
-        ImageDraw.Draw(base).text((posicion[0], posicion[1] + 5), contenido, font=fuente, fill=255, stroke_width=borde)
-        difusa = base.filter(ImageFilter.GaussianBlur(7)).point(lambda v: int(v * sombra[3] / 255))
+        ImageDraw.Draw(base).text((posicion[0], posicion[1] + 4), contenido, font=fuente, fill=255)
+        difusa = base.filter(ImageFilter.GaussianBlur(6)).point(lambda v: int(v * sombra[3] / 255))
         capa.paste(Image.new("RGBA", capa.size, sombra[:3] + (255,)), (0, 0), difusa)
-    ImageDraw.Draw(capa).text(posicion, contenido, font=fuente, fill=color + (255,), stroke_width=borde,
-                              stroke_fill=color_borde + (255,))
+    ImageDraw.Draw(capa).text(posicion, contenido, font=fuente, fill=color + (255,))
     return capa
 
 
-def texto_ajustado(contenido, ruta_fuente, ancho_max, tam_max, color, **opciones):
+def texto_dorado(contenido, ruta_fuente, tam, borde=3):
+    """Letras con degradado dorado, contorno tostado y sombra, como los títulos de las cenefas."""
+    fuente = ImageFont.truetype(str(ruta_fuente), tam)
+    margen = 26 + borde
+    caja = fuente.getbbox(contenido, stroke_width=borde)
+    tam_capa = (caja[2] - caja[0] + margen * 2, caja[3] - caja[1] + margen * 2)
+    posicion = (margen - caja[0], margen - caja[1])
+    letras = Image.new("L", tam_capa, 0)
+    ImageDraw.Draw(letras).text(posicion, contenido, font=fuente, fill=255)
+    contorno = Image.new("L", tam_capa, 0)
+    ImageDraw.Draw(contorno).text(posicion, contenido, font=fuente, fill=255, stroke_width=borde)
+
+    y = np.arange(tam_capa[1], dtype=np.float32)
+    marcas = [margen, margen + (tam_capa[1] - 2 * margen) * .48, tam_capa[1] - margen]
+    canales = [np.interp(y, marcas, [DORADO_CLARO[k], DORADO[k], DORADO_OSCURO[k]]) for k in range(3)]
+    degradado = np.repeat(np.stack(canales, axis=1)[:, None, :], tam_capa[0], axis=1)
+
+    capa = Image.new("RGBA", tam_capa, (0, 0, 0, 0))
+    sombra = ImageChops.offset(contorno, 0, 6).filter(ImageFilter.GaussianBlur(8)).point(lambda v: int(v * .75))
+    capa.paste(Image.new("RGBA", tam_capa, (4, 8, 24, 255)), (0, 0), sombra)
+    capa.paste(Image.new("RGBA", tam_capa, (92, 52, 8, 255)), (0, 0), contorno)
+    capa.paste(Image.fromarray(degradado.astype(np.uint8), "RGB").convert("RGBA"), (0, 0), letras)
+    return capa
+
+
+def ajustado(fabrica, contenido, ruta_fuente, ancho_max, tam_max, *resto):
+    """Achica la letra hasta que el texto entre en ancho_max."""
     tam = tam_max
     while ImageFont.truetype(str(ruta_fuente), tam).getlength(contenido) > ancho_max:
         tam -= 2
-    return texto(contenido, ruta_fuente, tam, color, **opciones)
+    return fabrica(contenido, ruta_fuente, tam, *resto)
+
+
+def con_brillo(capa, avance, banda=58):
+    """Pasa una franja de luz en diagonal sobre las letras (avance de 0 a 1)."""
+    if not 0 <= avance <= 1:
+        return capa
+    mascara = Image.new("L", capa.size, 0)
+    c = -banda * 2 + avance * (capa.width + banda * 4)
+    alto = capa.height
+    ImageDraw.Draw(mascara).polygon([(c - banda, alto), (c, alto), (c + banda * 1.6, 0), (c + banda * .6, 0)], fill=215)
+    mascara = ImageChops.multiply(mascara.filter(ImageFilter.GaussianBlur(9)), capa.getchannel("A"))
+    copia = capa.copy()
+    copia.paste((255, 253, 236, 255), (0, 0, capa.width, capa.height), mascara)
+    return copia
 
 
 def destello_estrella(tam):
@@ -124,109 +165,190 @@ def destello_estrella(tam):
     d.polygon([(c, 0), (c + lado * .045, c - lado * .045), (lado, c), (c + lado * .045, c + lado * .045),
                (c, lado), (c - lado * .045, c + lado * .045), (0, c), (c - lado * .045, c - lado * .045)], fill=255)
     capa = capa.filter(ImageFilter.GaussianBlur(escala)).resize((tam, tam), Image.LANCZOS)
-    halo = Image.new("L", (tam, tam), 0)
-    ImageDraw.Draw(halo).ellipse((tam * .3, tam * .3, tam * .7, tam * .7), fill=120)
-    capa = ImageChops.lighter(capa, halo.filter(ImageFilter.GaussianBlur(tam / 10)))
+    halo_centro = Image.new("L", (tam, tam), 0)
+    ImageDraw.Draw(halo_centro).ellipse((tam * .3, tam * .3, tam * .7, tam * .7), fill=120)
+    capa = ImageChops.lighter(capa, halo_centro.filter(ImageFilter.GaussianBlur(tam / 10)))
     salida = Image.new("RGBA", (tam, tam), (255, 244, 200, 255))
     salida.putalpha(capa)
     return salida
 
 
-def serpentina(lienzo, azar, x0, y0, dx, dy, onda, color, grosor):
-    """Cinta enrulada, dibujada como la de la tarjeta, en un lienzo a escala 3."""
-    d = ImageDraw.Draw(lienzo)
-    pasos = 720
-    fase = azar.uniform(0, 6.28)
-    vueltas = azar.uniform(7, 10)
-    for i in range(pasos):
-        t = i / pasos
-        giro = fase + t * vueltas
-        x = x0 + dx * t + onda * math.sin(giro)
-        y = y0 + dy * t + onda * .55 * math.cos(giro)
-        luz = .72 + .4 * (math.cos(giro) * .5 + .5)
-        r = grosor * (.55 + .45 * abs(math.cos(giro * .5)))
-        tono = tuple(min(255, int(c * luz)) for c in color)
-        d.ellipse((x - r, y - r, x + r, y + r), fill=tono + (255,))
+def halo(tam, color, fuerza=255):
+    """Brillo redondo difuso, para luces y chispas."""
+    capa = Image.new("L", (tam, tam), 0)
+    ImageDraw.Draw(capa).ellipse((tam * .3, tam * .3, tam * .7, tam * .7), fill=fuerza)
+    salida = Image.new("RGBA", (tam, tam), color + (255,))
+    salida.putalpha(capa.filter(ImageFilter.GaussianBlur(tam / 8)))
+    return salida
 
 
-def tarjeta_mascara(ancho, alto):
-    mascara = Image.new("L", (ancho * 3, alto * 3), 0)
-    ImageDraw.Draw(mascara).rounded_rectangle((0, 0, ancho * 3 - 1, alto * 3 - 1), RADIO * 3, fill=255)
-    return mascara.resize((ancho, alto), Image.LANCZOS)
+def chispa(color, tam=30, centro=6):
+    """Partícula de fuego artificial o lucecita: halo de color con centro claro."""
+    capa = halo(tam, color)
+    nucleo = Image.new("L", (tam, tam), 0)
+    ImageDraw.Draw(nucleo).ellipse(((tam - centro) / 2, (tam - centro) / 2, (tam + centro) / 2, (tam + centro) / 2), fill=255)
+    claro = tuple(min(255, c + 150) for c in color)
+    capa.paste(claro + (255,), (0, 0, tam, tam), nucleo.filter(ImageFilter.GaussianBlur(.8)))
+    return capa
 
 
-class Confeti:
-    """Papelitos en función del cuadro global: cualquier tramo se puede dibujar por separado."""
+def copo(radio, fuerza):
+    lado = radio * 4
+    mascara = Image.new("L", (lado, lado), 0)
+    ImageDraw.Draw(mascara).ellipse((radio * 1.2, radio * 1.2, lado - radio * 1.2, lado - radio * 1.2), fill=fuerza)
+    capa = Image.new("RGBA", (lado, lado), (255, 255, 255, 0))
+    capa.putalpha(mascara.filter(ImageFilter.GaussianBlur(radio * .45)))
+    return capa
 
-    def __init__(self, cantidad, semilla, velocidad=1.0, tamanos=(8, 16)):
+
+def lamparita(color):
+    e = 4
+    capa = Image.new("RGBA", (14 * e, 22 * e), (0, 0, 0, 0))
+    d = ImageDraw.Draw(capa)
+    d.rectangle((4 * e, 0, 10 * e, 6 * e), fill=(36, 58, 40, 255))
+    d.ellipse((1 * e, 4 * e, 13 * e, 21 * e), fill=color + (255,))
+    d.ellipse((3.5 * e, 7 * e, 6.5 * e, 12 * e), fill=(255, 255, 255, 170))
+    return capa.resize((14, 22), Image.LANCZOS)
+
+
+def estrella_cinco(d, cx, cy, radio, relleno, contorno, grosor):
+    puntos = []
+    for k in range(10):
+        r = radio if k % 2 == 0 else radio * .42
+        a = -math.pi / 2 + k * math.pi / 5
+        puntos.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    d.polygon(puntos, fill=relleno, outline=contorno, width=grosor)
+
+
+def guirnalda():
+    """Cable con tres combas a lo ancho de la parte de arriba y las lamparitas que cuelgan de él."""
+    e = 2
+    alto = 110
+    capa = Image.new("RGBA", (ANCHO * e, alto * e), (0, 0, 0, 0))
+    d = ImageDraw.Draw(capa)
+    lamparitas = []
+    bordes = [-30, 400, 860, 1310]
+    color = 0
+    for a, b in zip(bordes, bordes[1:]):
+        punto = lambda u: (a + (b - a) * u, 8 + 54 * math.sin(math.pi * u))
+        d.line([tuple(v * e for v in punto(k / 60)) for k in range(61)], fill=(18, 52, 30, 255), width=3 * e)
+        for k in range(9):
+            x, y = punto(.07 + k * .86 / 8)
+            lamparitas.append((x, y + 12, color % len(COLORES_LUCES)))
+            color += 1
+    return capa.resize((ANCHO, alto), Image.LANCZOS), lamparitas
+
+
+def arbol():
+    """Árbol de Navidad dibujado con formas simples, con regalos al pie. Devuelve capa, luces y punta."""
+    e = 3
+    ancho, alto = 380, 560
+    capa = Image.new("RGBA", (ancho * e, alto * e), (0, 0, 0, 0))
+    d = ImageDraw.Draw(capa)
+    azar = random.Random(12)
+    cx = ancho / 2
+    s = lambda *v: tuple(x * e for x in v)
+
+    d.rectangle(s(cx - 22, 470, cx + 22, 520), fill=(96, 58, 30, 255))
+    oscuro, claro = (14, 88, 48, 255), (32, 134, 72, 255)
+    pisos = [(70, 212, 156), (158, 334, 238), (262, 476, 330)]
+    adornos, luces = [], []
+    for y0, y1, w in pisos:
+        d.polygon([s(cx, y0), s(cx - w / 2, y1), s(cx + w / 2, y1)], fill=oscuro)
+        d.polygon([s(cx, y0), s(cx - w / 2, y1), s(cx - w * .06, y1)], fill=claro)
+        n = max(4, int(w / 30))
+        for k in range(n):
+            x = cx - w / 2 + (k + .5) * w / n
+            r = w / n / 2
+            d.ellipse(s(x - r, y1 - r * .8, x + r, y1 + r * .8), fill=claro if x < cx - w * .06 else oscuro)
+        medio = lambda y: w / 2 * (y - y0) / (y1 - y0)
+        ya, yb = y0 + .45 * (y1 - y0), y0 + .78 * (y1 - y0)
+        puntos = []
+        for k in range(41):
+            u = k / 40
+            y = ya + (yb - ya) * u + 12 * math.sin(math.pi * u)
+            puntos.append(s(cx + (-1 + 2 * u) * medio(y) * .9, y))
+        d.line(puntos, fill=DORADO + (255,), width=5 * e)
+        for _ in range(int(w / 52)):
+            y = azar.uniform(y0 + .4 * (y1 - y0), y1 - .1 * (y1 - y0))
+            adornos.append((cx + azar.uniform(-.72, .72) * medio(y), y, azar.uniform(10, 14),
+                            azar.choice([ROJO, DORADO, (40, 112, 220), BLANCO_CALIDO])))
+        for _ in range(int(w / 40)):
+            y = azar.uniform(y0 + .3 * (y1 - y0), y1 - .05 * (y1 - y0))
+            luces.append((cx + azar.uniform(-.8, .8) * medio(y), y, azar.randrange(len(COLORES_LUCES)), azar.uniform(0, 6.28)))
+    for x, y, r, color in adornos:
+        d.line(s(x, y - r - 5, x, y - r), fill=(200, 170, 90, 255), width=e)
+        d.ellipse(s(x - r, y - r, x + r, y + r), fill=color + (255,))
+        d.ellipse(s(x - r * .55, y - r * .6, x - r * .1, y - r * .15), fill=(255, 255, 255, 150))
+
+    for x0, y0, ancho_caja, alto_caja, caja, cinta in [(cx - 150, 478, 86, 62, ROJO, DORADO),
+                                                         (cx + 66, 490, 74, 50, (36, 96, 200), DORADO_CLARO),
+                                                         (cx - 52, 500, 60, 40, DORADO, ROJO)]:
+        d.rounded_rectangle(s(x0, y0, x0 + ancho_caja, y0 + alto_caja), radius=4 * e, fill=caja + (255,))
+        d.rectangle(s(x0 + ancho_caja / 2 - 5, y0, x0 + ancho_caja / 2 + 5, y0 + alto_caja), fill=cinta + (255,))
+        d.ellipse(s(x0 + ancho_caja / 2 - 18, y0 - 12, x0 + ancho_caja / 2, y0 + 2), outline=cinta + (255,), width=4 * e)
+        d.ellipse(s(x0 + ancho_caja / 2, y0 - 12, x0 + ancho_caja / 2 + 18, y0 + 2), outline=cinta + (255,), width=4 * e)
+
+    estrella_cinco(d, cx * e, 62 * e, 40 * e, DORADO + (255,), DORADO_OSCURO + (255,), 2 * e)
+    return capa.resize((ancho, alto), Image.LANCZOS), luces, (cx, 62)
+
+
+class Nieve:
+    """Copos en función del cuadro global: cualquier tramo se puede dibujar por separado."""
+
+    def __init__(self, cantidad, semilla):
         azar = random.Random(semilla)
-        self.piezas = []
-        moldes = {}
+        moldes = {r: copo(r, 100 + r * 24) for r in (1, 2, 3, 4, 5)}
+        self.copos = []
         for _ in range(cantidad):
-            color = azar.choice(COLORES_CONFETI)
-            largo = azar.randint(*tamanos)
-            clave = (color, largo)
-            if clave not in moldes:
-                moldes[clave] = self._giros(color, largo)
-            self.piezas.append((moldes[clave], azar.uniform(0, ANCHO), azar.uniform(0, ALTO + 60),
-                                azar.uniform(30, 62) * velocidad, azar.uniform(14, 34), azar.uniform(.3, .8),
-                                azar.uniform(0, 6.28), azar.uniform(.5, 1.3)))
-
-    @staticmethod
-    def _giros(color, largo):
-        ancho = max(3, int(largo * .5))
-        lado = largo * 2
-        giros = []
-        for k in range(24):
-            giro = k / 24 * 2 * math.pi
-            alto = max(1, abs(math.cos(giro)) * ancho)
-            lamina = Image.new("RGBA", (lado * 3, lado * 3), (0, 0, 0, 0))
-            luz = .78 + .22 * abs(math.cos(giro))
-            tono = tuple(int(c * luz) for c in color) + (235,)
-            ImageDraw.Draw(lamina).rectangle((lado * 1.5 - largo * 1.5, lado * 1.5 - alto * 1.5,
-                                              lado * 1.5 + largo * 1.5, lado * 1.5 + alto * 1.5), fill=tono)
-            lamina = lamina.rotate(k * 15, Image.BICUBIC).resize((lado, lado), Image.LANCZOS)
-            giros.append(lamina)
-        return giros
+            r = azar.choices((1, 2, 3, 4, 5), weights=(4, 5, 3, 2, 1))[0]
+            self.copos.append((moldes[r], azar.uniform(0, ANCHO), azar.uniform(0, ALTO + 40),
+                               (12 + r * 8) * azar.uniform(.85, 1.15), azar.uniform(8, 26), azar.uniform(.25, .7),
+                               azar.uniform(0, 6.28)))
 
     def dibujar(self, lienzo, cuadro):
         t = cuadro / FPS
-        for giros, x0, y0, v, vaiven, ritmo, fase, rotacion in self.piezas:
-            y = (y0 + v * t) % (ALTO + 60) - 30
-            x = (x0 + vaiven * math.sin(ritmo * t + fase)) % ANCHO
-            sprite = giros[int(rotacion * t * 12 + fase * 4) % 24]
+        for sprite, x0, y0, v, vaiven, ritmo, fase in self.copos:
+            y = (y0 + v * t) % (ALTO + 40) - 20 - sprite.height / 2
+            x = (x0 + vaiven * math.sin(ritmo * t + fase)) % (ANCHO + 20) - 10 - sprite.width / 2
             lienzo.paste(sprite, (int(x), int(y)), sprite)
 
 
 class Fondo:
-    """Degradado azul-verde que se mueve lento, con luces difusas y confeti."""
+    """Noche azul que se mueve lento, con luces cálidas desenfocadas, destellos dorados y nieve."""
 
     def __init__(self):
         azar = np.random.default_rng(4)
         self.ruido = azar.integers(-2, 3, (ALTO, ANCHO, 1), dtype=np.int16)
         y, x = np.mgrid[0:36, 0:64].astype(np.float32)
         self.x, self.y = x / 63, y / 35
-        self.confeti = Confeti(44, 11)
-        self.luces = []
+        self.nieve = Nieve(80, 11)
         generador = random.Random(5)
-        for _ in range(7):
-            lado = generador.randint(110, 230)
+        self.luces = []
+        for _ in range(8):
+            lado = generador.randint(110, 240)
             luz = Image.new("L", (lado, lado), 0)
-            ImageDraw.Draw(luz).ellipse((lado * .2, lado * .2, lado * .8, lado * .8), fill=generador.randint(26, 46))
-            color = generador.choice([(255, 225, 150), (160, 225, 255), (190, 240, 150)])
+            ImageDraw.Draw(luz).ellipse((lado * .2, lado * .2, lado * .8, lado * .8), fill=generador.randint(22, 42))
+            color = generador.choice([(255, 214, 120), (255, 190, 90), (255, 236, 190), (150, 190, 255)])
             capa = Image.new("RGBA", (lado, lado), color + (0,))
             capa.putalpha(luz.filter(ImageFilter.GaussianBlur(lado / 10)))
             self.luces.append((capa, generador.uniform(0, ANCHO), generador.uniform(0, ALTO),
                                generador.uniform(.03, .07), generador.uniform(0, 6.28)))
+        estrellas = {tam: destello_estrella(tam) for tam in (26, 38, 54)}
+        self.destellos = [(estrellas[generador.choice(list(estrellas))], generador.uniform(20, ANCHO - 20),
+                           generador.uniform(20, ALTO - 20), generador.uniform(1.2, 2.4), generador.uniform(0, 6.28))
+                          for _ in range(12)]
 
     def dibujar(self, cuadro):
         t = cuadro / FPS
         cx1, cy1 = .5 + .42 * math.sin(t * .11), .45 + .35 * math.cos(t * .08)
-        cx2, cy2 = .5 - .44 * math.cos(t * .07), .55 + .38 * math.sin(t * .13)
+        cx2, cy2 = .5 - .44 * math.cos(t * .07), .6 + .3 * math.sin(t * .13)
         mezcla1 = np.exp(-((self.x - cx1) ** 2 + (self.y - cy1) ** 2) * 4.2)[..., None]
         mezcla2 = np.exp(-((self.x - cx2) ** 2 + (self.y - cy2) ** 2) * 5.0)[..., None]
-        rgb = (np.array(AZUL_OSCURO, np.float32) * (1 - mezcla1) + np.array(AZUL, np.float32) * 1.15 * mezcla1)
-        rgb = rgb * (1 - mezcla2 * .75) + np.array(TURQUESA, np.float32) * mezcla2 * .75
+        vertical = (self.y * .9)[..., None]
+        rgb = np.array(NOCHE, np.float32) * (1 - vertical) + np.array(NOCHE_CLARA, np.float32) * vertical
+        rgb = rgb * (1 - mezcla1 * .7) + np.array(AZUL_FRIO, np.float32) * mezcla1 * .7
+        rgb = rgb * (1 - mezcla2 * .55) + np.array(AZUL_HONDO, np.float32) * mezcla2 * .55
         chico = Image.fromarray(rgb.clip(0, 255).astype(np.uint8), "RGB")
         grande = np.asarray(chico.resize((ANCHO, ALTO), Image.BICUBIC), dtype=np.int16)
         lienzo = Image.fromarray((grande + self.ruido).clip(0, 255).astype(np.uint8), "RGB")
@@ -234,71 +356,56 @@ class Fondo:
             px = x + 90 * math.sin(t * velocidad + fase)
             py = y + 60 * math.cos(t * velocidad * 1.3 + fase)
             lienzo.paste(capa, (int(px - capa.width / 2), int(py - capa.height / 2)), capa)
-        self.confeti.dibujar(lienzo, cuadro)
+        for estrella, x, y, ritmo, fase in self.destellos:
+            brillo = max(0.0, math.sin(t * ritmo + fase)) ** 3
+            pegar(lienzo, estrella, x, y, 1, .85 * brillo)
+        self.nieve.dibujar(lienzo, cuadro)
         return lienzo
 
 
 class Recursos:
     def __init__(self, config):
         self.config = config
-        cargar = lambda nombre: Image.open(RECURSOS / nombre).convert("RGBA")
-        self.logo = cargar("logo.png")
+        self.logo = Image.open(RECURSOS / "logo.png").convert("RGBA")
         self.logo_chico = self.logo.resize((70, 70), Image.LANCZOS)
-        self.sello = cargar("sello-4anios.png")
-        self.globos = cargar("globos.png")
-        self.cinta_dorada = cargar("cinta-dorada.png")
-        self.cinta_verde = cargar("cinta-verde.png")
-        self.papel = Image.open(RECURSOS / "papel.jpg").convert("RGB").resize((ANCHO, ALTO), Image.LANCZOS)
         self.fondo = Fondo()
-        self.confeti_papel = Confeti(38, 21, velocidad=1.5, tamanos=(9, 18))
         self.estrella = destello_estrella(120)
-        self.serpentinas = self._serpentinas()
+        self.halos = [halo(56, color) for color in COLORES_LUCES]
+        self.lucecitas = [chispa(color, 26, 5) for color in COLORES_LUCES]
+        self.lamparitas = [lamparita(color) for color in COLORES_LUCES]
+        self.cable, self.bombitas = guirnalda()
+        self.arbol, self.luces_arbol, self.punta = arbol()
+        self.resplandor = halo(330, DORADO, 150)
         self.portada = self._capas_portada()
         self.cierre = self._capas_cierre()
         self.corte = self._capas_corte()
-
-    def _serpentinas(self):
-        azar = random.Random(8)
-        escala = 2
-        capa = Image.new("RGBA", (ANCHO * escala, ALTO * escala), (0, 0, 0, 0))
-        for x0, y0, dx, dy, onda, color, grosor in [
-            (-34, 740, 34, -780, 24, (24, 110, 200), 13),
-            (1252, 740, 18, -300, 16, VERDE, 10),
-            (690, -20, 240, 110, 34, VERDE, 11),
-            (1040, -24, 280, 90, 30, (24, 110, 200), 12),
-        ]:
-            serpentina(capa, azar, x0 * escala, y0 * escala, dx * escala, dy * escala, onda * escala, color, grosor)
-        return capa.resize((ANCHO, ALTO), Image.LANCZOS)
+        self.fuegos = self._fuegos()
 
     def _capas_portada(self):
-        azul = (16, 50, 118)
-        c = {
-            "linea1": texto("¡Bienvenidos a las", FUENTE_MEDIA, 86, azul),
-            "linea2": texto("ofertas de", FUENTE_MEDIA, 86, azul),
-            "mes": texto_ajustado(self.config["mes"] + "!", FUENTE_FUERTE, 660, 190, ROJO,
-                                  sombra=(120, 40, 30, 120), borde=3),
-            "grupo": texto("Grupo Avance", FUENTE_MEDIA, 50, azul),
-            "logo": self.logo.resize((206, 206), Image.LANCZOS),
-            "sello": self.sello.resize((540, round(540 * self.sello.height / self.sello.width)), Image.LANCZOS),
-            "globos": self.globos.resize((318, round(318 * self.globos.height / self.globos.width)), Image.LANCZOS),
+        linea = lambda contenido: texto(contenido, FUENTE_MEDIA, 74, BLANCO_CALIDO)
+        subtitulo = texto(self.config["subtitulo"], FUENTE_MEDIA, 46, BLANCO_CALIDO)
+        adornado = Image.new("RGBA", (subtitulo.width + 150, subtitulo.height), (0, 0, 0, 0))
+        adornado.paste(subtitulo, (75, 0), subtitulo)
+        d = ImageDraw.Draw(adornado)
+        medio = subtitulo.height // 2 + 2
+        for x0 in (14, adornado.width - 82):
+            d.line((x0, medio, x0 + 68, medio), fill=DORADO + (255,), width=3)
+        return {
+            "linea1": linea(self.config["bienvenida"][0]),
+            "linea2": linea(self.config["bienvenida"][1]),
+            "mes": ajustado(texto_dorado, self.config["mes"] + "!", FUENTE_FUERTE, 700, 178, 4),
+            "subtitulo": adornado,
+            "logo": self.logo.resize((176, 176), Image.LANCZOS),
         }
-        # Máscara del "4": es la mitad izquierda alta del sello
-        sello = c["sello"]
-        zona = Image.new("L", sello.size, 0)
-        ImageDraw.Draw(zona).rectangle((0, 0, int(sello.width * .50), int(sello.height * .70)), fill=255)
-        zona = zona.filter(ImageFilter.GaussianBlur(5))
-        c["sello_cuatro"] = ImageChops.multiply(sello.getchannel("A"), zona)
-        return c
 
     def _capas_cierre(self):
-        azul = (16, 50, 118)
         return {
-            "logo": self.logo.resize((262, 262), Image.LANCZOS),
-            "gracias": texto(self.config["agradecimiento"], FUENTE_FUERTE, 104, ROJO, sombra=(120, 40, 30, 110)),
-            "vigencia": texto_ajustado(self.config["vigencia"], FUENTE_MEDIA, 1040, 68, azul),
-            "aclaracion": texto(self.config["aclaracion"], FUENTE_MEDIA, 38, azul),
-            "sello": self.sello.resize((280, round(280 * self.sello.height / self.sello.width)), Image.LANCZOS),
-            "globos": self.globos.resize((270, round(270 * self.globos.height / self.globos.width)), Image.LANCZOS),
+            "logo": self.logo.resize((150, 150), Image.LANCZOS),
+            "cuenta": [texto_dorado(n, FUENTE_FUERTE, 260, 5) for n in ("3", "2", "1")],
+            "saludo": [ajustado(texto_dorado, linea, FUENTE_FUERTE, 1060, 96, 3) for linea in self.config["saludo"]],
+            "vigencia": ajustado(texto, self.config["vigencia"], FUENTE_MEDIA, 1040, 52, BLANCO_CALIDO),
+            "aclaracion": texto(self.config["aclaracion"], FUENTE_MEDIA, 34, (214, 224, 244)),
+            "gracias": texto(self.config["agradecimiento"], FUENTE_FUERTE, 62, BLANCO_CALIDO),
         }
 
     def _capas_corte(self):
@@ -317,8 +424,24 @@ class Recursos:
         capa.putalpha(rayos)
         return {
             "rayos": capa,
-            "sello": self.sello.resize((720, round(720 * self.sello.height / self.sello.width)), Image.LANCZOS),
+            "frases": [ajustado(texto_dorado, frase, FUENTE_FUERTE, 1080, 132, 4) for frase in self.config["frases_corte"]],
         }
+
+    def _fuegos(self):
+        """Estallidos del cierre: (inicio, x, y, chispa, partículas, vida)."""
+        azar = random.Random(31)
+        chispas = [chispa(color) for color in [(255, 206, 90), (255, 90, 80), (255, 246, 220), (110, 230, 130), (255, 180, 60)]]
+        plan = [(1.45, 640, 300, 0, 48), (1.9, 190, 190, 1, 34), (2.3, 1090, 170, 2, 34), (2.85, 300, 560, 3, 30),
+                (3.25, 1010, 560, 4, 30), (3.7, 150, 330, 0, 32), (4.15, 1130, 360, 1, 32), (4.6, 240, 140, 2, 30),
+                (5.0, 1040, 150, 0, 30)]
+        fuegos = []
+        for inicio, x, y, color, cantidad in plan:
+            particulas = []
+            for k in range(cantidad):
+                angulo = k / cantidad * 2 * math.pi + azar.uniform(-.08, .08)
+                particulas.append((math.cos(angulo), math.sin(angulo), azar.uniform(150, 230) * (1.25 if cantidad > 40 else 1)))
+            fuegos.append((inicio, x, y, chispas[color], particulas, 1.5))
+        return fuegos
 
 
 class Tarjetas:
@@ -337,7 +460,10 @@ class Tarjetas:
                                                  RADIO, fill=165)
         self.sombra = sombra.filter(ImageFilter.GaussianBlur(14))
         self.sombra_pos = (self.x - margen, self.y - margen)
-        self.negro = Image.new("RGB", self.sombra.size, (4, 12, 32))
+        self.negro = Image.new("RGB", self.sombra.size, (2, 6, 20))
+
+    def buscar(self, pagina):
+        return next(i for i, a in enumerate(self.archivos) if f"_p{pagina:03d}_" in a.stem)
 
     def cargar(self, indice):
         with Image.open(self.archivos[indice]) as imagen:
@@ -360,56 +486,79 @@ class Tarjetas:
         lienzo.paste(tarjeta, (x, y), mascara)
 
 
+def tarjeta_mascara(ancho, alto):
+    mascara = Image.new("L", (ancho * 3, alto * 3), 0)
+    ImageDraw.Draw(mascara).rounded_rectangle((0, 0, ancho * 3 - 1, alto * 3 - 1), RADIO * 3, fill=255)
+    return mascara.resize((ancho, alto), Image.LANCZOS)
+
+
 def poner_logo(lienzo, rec):
     lienzo.paste(rec.logo_chico, (24, 22), rec.logo_chico)
+
+
+def poner_guirnalda(lienzo, rec, t, caida=0.0, alfa=1.0):
+    if alfa <= .003:
+        return
+    pegar(lienzo, rec.cable, ANCHO / 2, rec.cable.height / 2 + caida, 1, alfa)
+    for i, (x, y, color) in enumerate(rec.bombitas):
+        brillo = .5 + .5 * math.sin(t * 2.6 + i * 1.7)
+        pegar(lienzo, rec.halos[color], x, y + caida, 1, alfa * (.25 + .6 * brillo))
+        pegar(lienzo, rec.lamparitas[color], x, y + caida, 1, alfa)
+
+
+def poner_fuego(lienzo, rec, fuego, t):
+    inicio, cx, cy, sprite, particulas, vida = fuego
+    edad = t - inicio
+    if edad < 0 or edad > vida:
+        return
+    if edad < .25:
+        pegar(lienzo, rec.resplandor, cx, cy, .6 + edad * 3, (1 - edad / .25))
+    for dx, dy, velocidad in particulas:
+        for k, atras in enumerate((0, .04, .08, .12)):
+            e = edad - atras
+            if e <= 0:
+                continue
+            recorrido = velocidad * e * (1 - .32 * e)
+            alfa = (1 - edad / vida) ** 1.1 * (1, .6, .35, .2)[k]
+            pegar(lienzo, sprite, cx + dx * recorrido, cy + dy * recorrido + 55 * e * e, 1 - .15 * k, alfa)
 
 
 def escena_portada(rec, f, global_f):
     t = f / FPS
     c = rec.portada
-    lienzo = rec.papel.copy()
-    lienzo.paste(rec.serpentinas, (0, 0), rec.serpentinas)
-    rec.confeti_papel.dibujar(lienzo, global_f)
-
-    izquierda = 372
+    lienzo = rec.fondo.dibujar(global_f)
     aparece = lambda inicio, dura=.45: suave((t - inicio) / dura)
     desliza = lambda inicio: (1 - salida_suave((t - inicio) / .5)) * 46
 
-    pegar(lienzo, rec.cinta_dorada, 1006 + 5 * math.sin(t * 1.3), 56, .28, aparece(.2))
-    pegar(lienzo, rec.cinta_verde, 700 + 4 * math.sin(t * 1.1 + 1), 62, .24, aparece(.3))
-    pegar(lienzo, c["logo"], izquierda - 214, 142, .55 + .45 * rebote((t - .1) / .6), aparece(.1, .3))
-    pegar(lienzo, c["linea1"], izquierda - desliza(.7), 305, 1, aparece(.7))
-    pegar(lienzo, c["linea2"], izquierda - desliza(1.05), 395, 1, aparece(1.05))
-    pegar(lienzo, c["mes"], izquierda, 530, .7 + .3 * rebote((t - 1.45) / .55), aparece(1.45, .3))
+    arbol_x = 1010
+    arbol_y = 712 - rec.arbol.height / 2 + (1 - salida_suave((t - .3) / .9)) * 280
+    alfa_arbol = aparece(.3, .5)
+    pegar(lienzo, rec.arbol, arbol_x, arbol_y, 1, alfa_arbol)
+    esquina = (arbol_x - rec.arbol.width / 2, arbol_y - rec.arbol.height / 2)
+    for x, y, color, fase in rec.luces_arbol:
+        brillo = .5 + .5 * math.sin(t * 3.1 + fase)
+        pegar(lienzo, rec.lucecitas[color], esquina[0] + x, esquina[1] + y, 1, alfa_arbol * aparece(1.0) * (.3 + .7 * brillo))
+    punta = (esquina[0] + rec.punta[0], esquina[1] + rec.punta[1])
+    pegar(lienzo, rec.estrella, *punta, (.55 + .55 * rebote((t - 1.2) / .5)) * (.9 + .1 * math.sin(t * 4)), aparece(1.2, .3))
 
-    sube = (1 - salida_suave((t - .5) / 1.3)) * 280
-    pegar(lienzo, c["globos"], ANCHO - c["globos"].width / 2 - 4, ALTO - c["globos"].height / 2 + sube + 6 * math.sin(t * 1.2),
-          1, aparece(.5, .5))
+    poner_guirnalda(lienzo, rec, t, -(1 - salida_suave((t - .1) / .7)) * 100, aparece(.1, .4))
 
-    sello = c["sello"]
-    sx, sy = 942, 268 + 5 * math.sin(t * 1.5)
-    entrada = .55 + .45 * rebote((t - 1.95) / .6)
-    pegar(lienzo, sello, sx, sy, entrada, aparece(1.95, .3))
-    pegar(lienzo, c["grupo"], 866, 492, 1, aparece(2.5))
+    izquierda = 440
+    pegar(lienzo, rec.resplandor, izquierda, 140, .85, .55 * aparece(.2, .5))
+    pegar(lienzo, c["logo"], izquierda, 140, .55 + .45 * rebote((t - .2) / .6), aparece(.2, .3))
+    pegar(lienzo, c["linea1"], izquierda - desliza(.7), 272, 1, aparece(.7))
+    pegar(lienzo, c["linea2"], izquierda - desliza(1.0), 346, 1, aparece(1.0))
 
-    if t > 2.5:
-        for inicio, dura in ((2.6, .75), (4.1, .75)):
-            avance = (t - inicio) / dura
-            if 0 <= avance <= 1:
-                banda = Image.new("L", sello.size, 0)
-                centro = -80 + avance * (sello.width * .55 + 160)
-                ImageDraw.Draw(banda).polygon([(centro - 34, sello.height), (centro + 34, sello.height),
-                                               (centro + 140, 0), (centro + 72, 0)], fill=205)
-                brillo = ImageChops.multiply(banda.filter(ImageFilter.GaussianBlur(8)), c["sello_cuatro"])
-                x, y = round(sx - sello.width / 2), round(sy - sello.height / 2)
-                lienzo.paste((255, 250, 225), (x, y, x + sello.width, y + sello.height), brillo)
-        pulso = .5 + .5 * math.sin(t * 5.2)
-        for dx, dy, tam, fase in ((-155, -104, .78, 0), (-72, -135, .5, 1.8), (-200, 12, .55, 3.2), (95, -82, .42, 4.4)):
+    mes = c["mes"]
+    for inicio in (2.3, 4.0):
+        mes = con_brillo(mes, (t - inicio) / .8)
+    pegar(lienzo, mes, izquierda, 468, .7 + .3 * rebote((t - 1.4) / .55), aparece(1.4, .3))
+    if t > 1.9:
+        for dx, dy, tam, fase in ((-330, -70, .55, 0), (310, -82, .7, 1.7), (-280, 74, .4, 3.1), (350, 60, .45, 4.3)):
             brillo = .5 + .5 * math.sin(t * 4.3 + fase)
-            pegar(lienzo, rec.estrella, sx + dx, sy + dy, tam * (.6 + .4 * brillo), .35 + .65 * brillo * pulso)
+            pegar(lienzo, rec.estrella, izquierda + dx, 468 + dy, tam * (.6 + .4 * brillo), aparece(1.9) * (.3 + .7 * brillo))
+    pegar(lienzo, c["subtitulo"], izquierda, 600 + (1 - salida_suave((t - 2.1) / .5)) * 30, 1, aparece(2.1))
 
-    if f < 10:
-        return Image.blend(rec.fondo.dibujar(global_f), lienzo, f / 10)
     restantes = CUADROS_PORTADA - f
     if restantes <= 12:
         return Image.blend(rec.fondo.dibujar(global_f), lienzo, (restantes - 1) / 12)
@@ -419,21 +568,30 @@ def escena_portada(rec, f, global_f):
 def escena_cierre(rec, f, global_f):
     t = f / FPS
     c = rec.cierre
-    lienzo = rec.papel.copy()
-    lienzo.paste(rec.serpentinas, (0, 0), rec.serpentinas)
-    rec.confeti_papel.dibujar(lienzo, global_f)
+    lienzo = rec.fondo.dibujar(global_f)
     aparece = lambda inicio, dura=.45: suave((t - inicio) / dura)
+    sube = lambda inicio: (1 - salida_suave((t - inicio) / .5)) * 26
 
-    pegar(lienzo, c["globos"], ANCHO - c["globos"].width / 2 - 4, ALTO - c["globos"].height / 2 + 5 * math.sin(t * 1.2),
-          1, aparece(.3))
-    pegar(lienzo, c["sello"], 1088, 118 + 4 * math.sin(t * 1.4), 1, aparece(.5))
-    pegar(lienzo, c["logo"], 560, 178, .7 + .3 * rebote((t - .2) / .6), aparece(.2, .3))
-    pegar(lienzo, c["gracias"], 560, 374 + (1 - salida_suave((t - .7) / .5)) * 26, 1, aparece(.7))
-    pegar(lienzo, c["vigencia"], 560, 482 + (1 - salida_suave((t - 1.1) / .5)) * 26, 1, aparece(1.1))
-    pegar(lienzo, c["aclaracion"], 560, 548, 1, aparece(1.5))
+    poner_guirnalda(lienzo, rec, t, -(1 - salida_suave((t - .1) / .7)) * 100, aparece(.1, .4))
+    for fuego in rec.fuegos:
+        poner_fuego(lienzo, rec, fuego, t)
+    for k, numero in enumerate(c["cuenta"]):
+        local = t - .05 - k * .48
+        if 0 <= local < .48:
+            alfa = suave(local / .1) * (1 - suave((local - .34) / .14))
+            pegar(lienzo, numero, ANCHO / 2, 360, 1.3 - .3 * salida_suave(local / .25), alfa)
 
-    if f < 12:
-        return Image.blend(rec.fondo.dibujar(global_f), lienzo, f / 12)
+    pegar(lienzo, rec.resplandor, ANCHO / 2, 112, .7, .5 * aparece(.2, .5))
+    pegar(lienzo, c["logo"], ANCHO / 2, 112, .7 + .3 * rebote((t - .2) / .6), aparece(.2, .3))
+    for i, linea in enumerate(c["saludo"]):
+        inicio = 1.55 + i * .22
+        for brillo in (3.0, 4.4):
+            linea = con_brillo(linea, (t - brillo - i * .15) / .8)
+        pegar(lienzo, linea, ANCHO / 2, 262 + i * 92, .75 + .25 * rebote((t - inicio) / .55), aparece(inicio, .3))
+    pegar(lienzo, c["vigencia"], ANCHO / 2, 458 + sube(2.1), 1, aparece(2.1))
+    pegar(lienzo, c["aclaracion"], ANCHO / 2, 506, 1, aparece(2.35))
+    pegar(lienzo, c["gracias"], ANCHO / 2, 592 + sube(2.6), 1, aparece(2.6))
+
     restantes = CUADROS_CIERRE - f
     if restantes <= 15:
         return Image.blend(Image.new("RGB", (ANCHO, ALTO)), lienzo, (restantes - 1) / 15)
@@ -453,17 +611,18 @@ def escena_oferta(rec, tarjetas, tarjeta, f, global_f):
     return lienzo
 
 
-def escena_corte(rec, f, global_f):
+def escena_corte(rec, numero, f, global_f):
     t = f / FPS
     lienzo = rec.fondo.dibujar(global_f)
     alfa = suave(t / .3) * (1 - suave((f - CUADROS_CORTE + 10) / 10))
     c = rec.corte
-    capa = c["rayos"].rotate(t * 16, Image.BILINEAR)
-    pegar(lienzo, capa, ANCHO / 2, 340, 1, alfa)
-    pegar(lienzo, c["sello"], ANCHO / 2, 340, .72 + .28 * rebote(t / .5), alfa)
-    for dx, dy, tam, fase in ((-300, -130, 1.1, 0), (-130, -205, .7, 1.6), (272, -128, .85, 2.9), (330, 90, .6, 4.1), (-345, 88, .7, 5.1)):
+    pegar(lienzo, c["rayos"].rotate(t * 16, Image.BILINEAR), ANCHO / 2, 360, 1, alfa)
+    frase = con_brillo(c["frases"][numero % len(c["frases"])], (t - .55) / .8)
+    pegar(lienzo, frase, ANCHO / 2, 360, .72 + .28 * rebote(t / .5), alfa)
+    for dx, dy, tam, fase in ((-470, -110, 1.0, 0), (-200, -150, .6, 1.6), (430, -120, .85, 2.9), (500, 90, .6, 4.1),
+                              (-520, 96, .7, 5.1), (180, 140, .55, .8)):
         brillo = .5 + .5 * math.sin(t * 7 + fase)
-        pegar(lienzo, rec.estrella, ANCHO / 2 + dx, 340 + dy, tam * (.6 + .4 * brillo), alfa * (.3 + .7 * brillo))
+        pegar(lienzo, rec.estrella, ANCHO / 2 + dx, 360 + dy, tam * (.6 + .4 * brillo), alfa * (.3 + .7 * brillo))
     poner_logo(lienzo, rec)
     return lienzo
 
@@ -477,7 +636,7 @@ def linea_de_tiempo(config, cantidad):
         actual.append(("oferta", i))
         hecho = i + 1
         if cada and hecho % cada == 0 and hecho < cantidad:
-            actual.append(("corte", i))
+            actual.append(("corte", hecho // cada - 1))
         if hecho % por_tramo == 0 and hecho < cantidad:
             tramos.append(actual)
             actual = []
@@ -506,7 +665,7 @@ def cuadros_de_escena(rec, tarjetas, escena):
             yield escena_cierre(rec, f, inicio + f)
     elif tipo == "corte":
         for f in range(CUADROS_CORTE):
-            yield escena_corte(rec, f, inicio + f)
+            yield escena_corte(rec, indice, f, inicio + f)
     else:
         tarjeta = tarjetas.cargar(indice)
         for f in range(CUADROS_OFERTA):
@@ -541,19 +700,19 @@ def prueba(config, carpeta_tarjetas, destino):
     destino.mkdir(parents=True, exist_ok=True)
     rec = Recursos(config)
     tarjetas = Tarjetas(carpeta_tarjetas)
-    nombres = [a.stem for a in tarjetas.archivos]
-    buscar = lambda sufijo: next(i for i, n in enumerate(nombres) if n.endswith(sufijo))
     for segundo in (.6, 1.7, 3.0, 4.4):
         f = int(segundo * FPS)
         escena_portada(rec, f, f).save(destino / f"portada-{segundo}.png")
-    casos = {"comun": buscar("p02_1"), "kelloggs": buscar("p02_2"), "2x99": buscar("p02_3")}
-    for nombre, i in casos.items():
-        tarjeta = tarjetas.cargar(i)
-        escena_oferta(rec, tarjetas, tarjeta, 75, 400 + 150 * i).save(destino / f"oferta-{nombre}.png")
-    tarjeta = tarjetas.cargar(buscar("p02_2"))
-    escena_oferta(rec, tarjetas, tarjeta, 5, 900).save(destino / "oferta-entrando.png")
-    escena_corte(rec, 30, 3100).save(destino / "corte.png")
-    escena_cierre(rec, 75, 40000).save(destino / "cierre.png")
+    for nombre, pagina in config["prueba"].items():
+        i = tarjetas.buscar(pagina)
+        escena_oferta(rec, tarjetas, tarjetas.cargar(i), 75, 400 + 150 * i).save(destino / f"oferta-{nombre}.png")
+    i = tarjetas.buscar(next(iter(config["prueba"].values())))
+    escena_oferta(rec, tarjetas, tarjetas.cargar(i), 5, 900).save(destino / "oferta-entrando.png")
+    for numero in range(len(config["frases_corte"])):
+        escena_corte(rec, numero, 30, 3100 + 900 * numero).save(destino / f"corte-{numero + 1}.png")
+    for segundo in (.6, 2.0, 4.0):
+        f = int(segundo * FPS)
+        escena_cierre(rec, f, 40000 + f).save(destino / f"cierre-{segundo}.png")
 
 
 def main():
