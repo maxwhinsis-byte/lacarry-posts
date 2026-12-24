@@ -17,6 +17,8 @@ Datos tomados del folleto de octubre 2026 y las cenefas de noviembre y diciembre
 - Tono de los posts anteriores: cercano, familiar, con emojis, cierre con "Lacarry Market – ..." y una frase corta.
 - Campaña de diciembre 2026: Navidad y Año Nuevo (crema/dorado, azul profundo, estrella navideña, copas de brindis y adornos). Noviembre fue "4 AÑOS – Creciendo juntos" (aniversario de Grupo Avance) y octubre "Octubre tiene sus trucos..." (Halloween); ya terminaron.
 
+- Enero 2027: tema general verano y playa (sin precios hasta que lleguen las cenefas de enero).
+
 ## Condiciones legales del folleto (deben respetarse en los posts)
 - Ofertas válidas del 1 al 31 de diciembre de 2026 (cenefas "OFERTA VÁLIDA DEL 1/12/2026 AL 31/12/2026") y/o hasta agotar stock.
 - Fotos meramente ilustrativas. Cervezas Pilsen: no incluye envase.
