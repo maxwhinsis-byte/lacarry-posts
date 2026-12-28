@@ -4,7 +4,7 @@ Datos tomados del folleto de octubre 2026 y las cenefas de noviembre y diciembre
 
 ## Contacto y ubicación
 - Dirección: Horacio García Lagos y Transversal, Parque de Solymar
-- Teléfono fijo: 2696 2111 (confirmado por el dueño; el folleto dice 2698 2111 / 2698 211, que son errores de impresión)
+- Teléfono fijo: 2698 2111 (confirmado por Lucho el 27/12/2026; es el que figura en Facebook. El 2696 2111 que decían antes estas notas y el mailing de noviembre está mal)
 - Celular / WhatsApp: 099 387 249
 - Instagram: @lacarrymarket
 - Horario: todos los días de 7:30 a 23 hs (el dueño dijo "7:30 a 11", que coincide con las 23 hs de la bio de Instagram)
